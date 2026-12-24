@@ -19,7 +19,7 @@ function init(){return ready||(ready=ZXingWASM.prepareZXingModule({overrides:{wa
 const mk=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 function draw(){x.drawImage(img,0,0);x.fillStyle='#f33';for(const p of pts){x.beginPath();x.arc(p[0],p[1],c.width/90,0,7);x.fill()}}
 document.querySelectorAll('input').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f||busy)return;const im=new Image();im.onload=()=>{
-const s=Math.min(1,2000/Math.max(im.width,im.height));img=mk(im.width*s|0,im.height*s|0);img.getContext('2d').drawImage(im,0,0,img.width,img.height);
+const s=Math.min(1,4000/Math.max(im.width,im.height));img=mk(im.width*s|0,im.height*s|0);img.getContext('2d').drawImage(im,0,0,img.width,img.height);
 c.width=img.width;c.height=img.height;pts=[];$('#out').textContent=result='';draw();$('#bc').style.display='none';run(true)};im.src=URL.createObjectURL(f);i.value=''});
 c.onclick=e=>{if(!img||busy||pts.length>3)return;const r=c.getBoundingClientRect();pts.push([(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]);draw()};
 $('#re').onclick=()=>{if(img&&!busy){pts=[];draw()}};
@@ -52,6 +52,14 @@ mm.delete();K.delete();v.delete();hi.delete()}m.delete()}
 g.delete();sm.delete();bl.delete();out.sort((a,b)=>b.score-a.score);const u=[];
 for(const t of out)if(u.filter(v=>Math.hypot(t.x-v.x,t.y-v.y)<30).length<3)u.push(t);return u.slice(0,6)}
 function show(hit){result=hit.text;$('#out').textContent=result;const b=$('#bc');bwipjs.toCanvas(b,{bcid:hit.format==='QRCode'?'qrcode':'datamatrix',text:result,scale:8});b.style.display='block';b.scrollIntoView({block:'center'});say('판독 성공. 아래 코드를 스캐너로 찍으세요.')}
+function variant(ch){const t=mk(img.width,img.height),g=t.getContext('2d');g.drawImage(img,0,0);const d=g.getImageData(0,0,t.width,t.height),a=d.data;
+if(ch<3){for(let i=0;i<a.length;i+=4)a[i]=a[i+1]=a[i+2]=a[i+ch];g.putImageData(d,0,0)}else{const m=cv.imread(t);cv.cvtColor(m,m,cv.COLOR_RGBA2GRAY);cv.medianBlur(m,m,5);cv.imshow(t,m);m.delete()}return t}
+async function deep(list,read){await loadCV();const orig=img,keep=pts,end=Date.now()+90000;
+try{for(const ch of[0,1,2,3]){img=orig;img=variant(ch);for(const q of list){const side=Math.hypot(q[0][0]-q[1][0],q[0][1]-q[1][1]),m=side*.015;
+for(const[dx,dy]of[[0,0],[m,0],[-m,0],[0,m],[0,-m]]){say('추가 보정 중… ('+(ch+1)+'/4)');pts=q.map(p=>[p[0]+dx,p[1]+dy]);const src=warp();pts=keep;
+for(const b of[3,5,2])for(const k of[61,101])for(const inv of[0,1]){if(Date.now()>end)return;const f=filtered(src,b,k,inv);
+for(const n of[200,340]){const p=mk(n*1.2,n*1.2),g=p.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,p.width,p.height);g.drawImage(f,n*.1,n*.1,n,n);const h=await read(p);if(h)return h}
+await new Promise(r=>setTimeout(r))}}}}}finally{img=orig;pts=keep}}
 async function run(auto){if(!img||busy)return;if(!auto&&pts.length<4)return say('모서리 4곳을 찍어 주세요.');busy=true;$('#out').textContent=result='';$('#bc').style.display='none';say('판독 중…');await new Promise(r=>setTimeout(r,50));
 try{await init();const read=async k=>(await ZXingWASM.readBarcodes(k.getContext('2d').getImageData(0,0,k.width,k.height),{tryHarder:true,formats:['DataMatrix','QRCode']}))[0];
 let hit=auto?await read(img):null,list=[pts];if(!hit&&auto){await loadCV();list=cands().map(t=>t.p)}
@@ -60,6 +68,7 @@ if(!hit)loop:for(const q of list)for(const grow of[1,1.03,.97]){const cx=q.reduc
 for(const b of[3,5,2,4,7,1])for(const k of[0,61,101])for(const inv of[0,1]){const f=filtered(src,b,k,inv);
 for(const n of[200,340,500]){const p=mk(n*1.2,n*1.2),g=p.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,p.width,p.height);g.drawImage(f,n*.1,n*.1,n,n);hit=await read(p);if(hit)break loop}
 await new Promise(r=>setTimeout(r))}}
+if(!hit&&list[0]&&list[0].length===4)hit=await deep(auto?list.slice(0,2):list,read);
 if(hit)show(hit);else say('실패. 코드의 모서리 4곳을 직접 찍고 [수동 판독]을 누르거나 다시 촬영하세요.')}
 catch(e){say('오류: '+e.message)}busy=false}
 $('#go').onclick=()=>run(false);
